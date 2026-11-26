@@ -17,3 +17,18 @@ function currentRole(): string
 {
     return $_SESSION['rol_nombre'] ?? '';
 }
+
+function currentBusinessId(): int
+{
+    return (int) ($_SESSION['id_negocio'] ?? 0);
+}
+
+function currentBusinessName(): string
+{
+    return $_SESSION['nombre_negocio'] ?? '';
+}
+
+function hasActiveBusiness(): bool
+{
+    return currentBusinessId() > 0;
+}
