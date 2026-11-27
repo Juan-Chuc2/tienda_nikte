@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/session.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/permission_check.php';
 
 $currentPath = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 
@@ -61,7 +62,7 @@ $menuItems = [
         'icon' => 'bi-speedometer2',
         'url' => BASE_URL . '/modules/dashboard/index.php',
         'active' => $isActive('/modules/dashboard/'),
-        'show' => true,
+        'show' => hasPermission('dashboard', 'ver'),
         'disabled' => false,
     ],
     [
@@ -69,7 +70,7 @@ $menuItems = [
         'icon' => 'bi-box-seam',
         'url' => BASE_URL . '/modules/productos/index.php',
         'active' => $isActive('/modules/productos/') || $isActive('/modules/lotes/'),
-        'show' => true,
+        'show' => hasPermission('productos', 'ver'),
         'disabled' => false,
     ],
     [
@@ -77,7 +78,7 @@ $menuItems = [
         'icon' => 'bi-truck',
         'url' => BASE_URL . '/modules/proveedores/index.php',
         'active' => $isActive('/modules/proveedores/'),
-        'show' => true,
+        'show' => hasPermission('proveedores', 'ver'),
         'disabled' => false,
     ],
     [
@@ -85,7 +86,7 @@ $menuItems = [
         'icon' => 'bi-cart-plus',
         'url' => BASE_URL . '/modules/compras/index.php',
         'active' => $isActive('/modules/compras/'),
-        'show' => true,
+        'show' => hasPermission('compras', 'ver'),
         'disabled' => false,
     ],
     [
@@ -93,7 +94,7 @@ $menuItems = [
         'icon' => 'bi-cart-check',
         'url' => BASE_URL . '/modules/ventas/index.php',
         'active' => $isActive('/modules/ventas/'),
-        'show' => true,
+        'show' => hasPermission('ventas', 'ver'),
         'disabled' => false,
     ],
     [
@@ -101,7 +102,7 @@ $menuItems = [
         'icon' => 'bi-people',
         'url' => $clientesUrl,
         'active' => $isActive('/modules/clientes/'),
-        'show' => true,
+        'show' => hasPermission('clientes', 'ver'),
         'disabled' => !$clientesReady,
     ],
     [
@@ -109,7 +110,7 @@ $menuItems = [
         'icon' => 'bi-bar-chart',
         'url' => $reportesUrl,
         'active' => $isActive('/modules/reportes/') || $isActive('/modules/Reportes/'),
-        'show' => true,
+        'show' => hasPermission('reportes', 'ver'),
         'disabled' => !$reportesReady,
     ],
     [
