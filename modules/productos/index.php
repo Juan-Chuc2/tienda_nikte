@@ -1,5 +1,8 @@
 <?php
 require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('productos', 'ver');
+if (empty($_SESSION['csrf_token'])) { $_SESSION['csrf_token'] = bin2hex(random_bytes(32)); }
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/header.php';
 
@@ -57,10 +60,10 @@ try {
         FROM producto p
         LEFT JOIN lote l ON l.id_producto = p.id_producto";
 
-    $params = [];
-    $conditions = [];
+    $params = ['id_negocio' => currentBusinessId()];
+    $conditions = ['p.id_negocio = :id_negocio'];
 
-    if (!$isAdmin) {
+    if (!$isAdmin && !hasPermission('productos', 'eliminar')) {
         $conditions[] = "p.activo = 1";
     }
 
@@ -106,7 +109,7 @@ try {
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h1 class="mb-0">Inventario</h1>
 
-                        <?php if ($isAdmin): ?>
+                        <?php if (hasPermission('productos', 'agregar')): ?>
                             <a href="<?= BASE_URL; ?>/modules/productos/form.php" class="btn btn-success">
                                 Nuevo producto
                             </a>
@@ -315,21 +318,29 @@ try {
                                                     Ver lotes
                                                 </a>
 
-                                                <?php if ($isAdmin): ?>
+                                                <?php if (hasPermission('productos', 'editar')): ?>
                                                     <a href="<?= BASE_URL; ?>/modules/productos/form.php?id=<?= (int) $producto['id_producto']; ?>" class="btn btn-sm btn-primary mb-1">
                                                         Editar
                                                     </a>
 
+                                                <?php endif; ?>
+                                                <?php if (hasPermission('productos', 'eliminar')): ?>
                                                     <?php if ($activo): ?>
-                                                        <a href="<?= BASE_URL; ?>/modules/productos/toggle_status.php?id=<?= (int) $producto['id_producto']; ?>&accion=desactivar"
-                                                           class="btn btn-sm btn-outline-warning">
-                                                            Desactivar
-                                                        </a>
+                                                        <form method="POST" action="<?= BASE_URL; ?>/modules/productos/toggle_status.php" class="d-inline">
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']); ?>">
+<input type="hidden" name="id_negocio" value="<?= currentBusinessId(); ?>">
+<input type="hidden" name="id" value="<?= (int) $producto['id_producto']; ?>">
+<input type="hidden" name="accion" value="desactivar">
+<button type="submit" class="btn btn-sm btn-outline-warning">Desactivar</button>
+</form>
                                                     <?php else: ?>
-                                                        <a href="<?= BASE_URL; ?>/modules/productos/toggle_status.php?id=<?= (int) $producto['id_producto']; ?>&accion=activar"
-                                                           class="btn btn-sm btn-outline-success">
-                                                            Activar
-                                                        </a>
+                                                        <form method="POST" action="<?= BASE_URL; ?>/modules/productos/toggle_status.php" class="d-inline">
+<input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']); ?>">
+<input type="hidden" name="id_negocio" value="<?= currentBusinessId(); ?>">
+<input type="hidden" name="id" value="<?= (int) $producto['id_producto']; ?>">
+<input type="hidden" name="accion" value="activar">
+<button type="submit" class="btn btn-sm btn-outline-success">Activar</button>
+</form>
                                                     <?php endif; ?>
                                                 <?php endif; ?>
                                             </td>

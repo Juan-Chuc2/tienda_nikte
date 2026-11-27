@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('productos', 'ver');
 require_once __DIR__ . '/../../config/database.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -8,7 +10,13 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !is_string($_POST['csrf_token'] ?? null) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']) || (int) ($_POST['id_negocio'] ?? 0) !== currentBusinessId()) {
+    http_response_code(403);
+    exit('Solicitud no válida o negocio cambiado.');
+}
+
 $idProducto = isset($_POST['id_producto']) ? (int) $_POST['id_producto'] : 0;
+requirePermission('productos', $idProducto > 0 ? 'editar' : 'agregar');
 
 $nombre = trim($_POST['nombre'] ?? '');
 $descripcion = trim($_POST['descripcion'] ?? '');
@@ -57,7 +65,7 @@ try {
                 stock_minimo = :stock_minimo,
                 requiere_receta = :requiere_receta,
                 uso_terapeutico = :uso_terapeutico
-            WHERE id_producto = :id_producto
+            WHERE id_producto = :id_producto AND id_negocio = :id_negocio
         ";
 
         $stmt = $pdo->prepare($sql);
@@ -71,6 +79,7 @@ try {
             'requiere_receta' => $requiereReceta,
             'uso_terapeutico' => $usoTerapeutico !== '' ? $usoTerapeutico : null,
             'id_producto' => $idProducto,
+            'id_negocio' => currentBusinessId(),
         ]);
 
         $_SESSION['producto_success'] = 'Producto actualizado correctamente.';
@@ -85,7 +94,7 @@ try {
                 stock_minimo,
                 requiere_receta,
                 uso_terapeutico,
-                activo
+                activo, id_negocio
             ) VALUES (
                 :nombre,
                 :descripcion,
@@ -95,7 +104,7 @@ try {
                 :stock_minimo,
                 :requiere_receta,
                 :uso_terapeutico,
-                1
+                1, :id_negocio
             )
         ";
 
@@ -109,6 +118,7 @@ try {
             'stock_minimo' => $stockMinimo,
             'requiere_receta' => $requiereReceta,
             'uso_terapeutico' => $usoTerapeutico !== '' ? $usoTerapeutico : null,
+            'id_negocio' => currentBusinessId(),
         ]);
 
         $_SESSION['producto_success'] = 'Producto registrado correctamente.';

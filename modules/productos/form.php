@@ -1,10 +1,13 @@
 <?php
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('productos', 'ver');
+if (empty($_SESSION['csrf_token'])) { $_SESSION['csrf_token'] = bin2hex(random_bytes(32)); }
 require_once __DIR__ . '/../../config/database.php';
-require_once __DIR__ . '/../../includes/header.php';
 
 $idProducto = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+requirePermission('productos', $idProducto > 0 ? 'editar' : 'agregar');
 
 $producto = [
     'id_producto' => '',
@@ -37,11 +40,11 @@ try {
                 requiere_receta,
                 uso_terapeutico
             FROM producto
-            WHERE id_producto = :id_producto
+            WHERE id_producto = :id_producto AND id_negocio = :id_negocio
             LIMIT 1
         ");
 
-        $stmt->execute(['id_producto' => $idProducto]);
+        $stmt->execute(['id_producto' => $idProducto, 'id_negocio' => currentBusinessId()]);
         $resultado = $stmt->fetch();
 
         if ($resultado) {
@@ -56,6 +59,7 @@ try {
     $error = 'No se pudo cargar el producto.';
 }
 
+require_once __DIR__ . '/../../includes/header.php';
 $titulo = $idProducto > 0 ? 'Editar producto' : 'Nuevo producto';
 ?>
 
@@ -86,6 +90,8 @@ $titulo = $idProducto > 0 ? 'Editar producto' : 'Nuevo producto';
             <div class="card shadow-sm border-0">
                 <div class="card-body">
                     <form method="POST" action="<?= BASE_URL; ?>/modules/productos/action.php">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']); ?>">
+                        <input type="hidden" name="id_negocio" value="<?= currentBusinessId(); ?>">
                         <input type="hidden" name="id_producto" value="<?= (int) ($producto['id_producto'] ?? 0); ?>">
 
                         <div class="row g-3">

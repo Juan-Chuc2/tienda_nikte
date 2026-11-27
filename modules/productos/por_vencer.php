@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('productos', 'ver');
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/header.php';
 
@@ -18,9 +20,11 @@ try {
                 cantidad_actual,
                 DATEDIFF(fecha_vencimiento, CURDATE()) AS dias_restantes
             FROM productos_por_vencer
+            WHERE id_negocio = :id_negocio
             ORDER BY fecha_vencimiento ASC";
 
-    $stmt = $pdo->query($sql);
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute(['id_negocio' => currentBusinessId()]);
     $productos = $stmt->fetchAll();
 } catch (Throwable $e) {
     $error = 'No se pudieron cargar los productos por vencer. Verifica que exista la vista productos_por_vencer.';

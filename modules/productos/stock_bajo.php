@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('productos', 'ver');
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/header.php';
 
@@ -22,6 +24,7 @@ $sql = "SELECT
             ), 0) AS stock_actual
         FROM producto p
         LEFT JOIN lote l ON l.id_producto = p.id_producto
+        WHERE p.id_negocio = :id_negocio
         GROUP BY
             p.id_producto,
             p.nombre,
@@ -35,7 +38,8 @@ $sql = "SELECT
         ), 0) <= p.stock_minimo
         ORDER BY stock_actual ASC, p.nombre ASC";
 
-    $stmt = $pdo->query($sql);
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute(['id_negocio' => currentBusinessId()]);
     $productos = $stmt->fetchAll();
 } catch (Throwable $e) {
     $error = 'No se pudieron cargar los productos con stock bajo.';

@@ -1,13 +1,18 @@
 <?php
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/database.php';
-require_once __DIR__ . '/../../includes/session.php';
+require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('productos', 'ver');
+requirePermission('productos', 'eliminar');
 
-$allowed_roles = ['administradora'];
-require_once __DIR__ . '/../../includes/role_check.php';
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !is_string($_POST['csrf_token'] ?? null) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']) || (int) ($_POST['id_negocio'] ?? 0) !== currentBusinessId()) {
+    http_response_code(403);
+    exit('Solicitud no válida o negocio cambiado.');
+}
 
-$idProducto = isset($_GET['id']) ? (int) $_GET['id'] : 0;
-$accion = $_GET['accion'] ?? '';
+$idProducto = isset($_POST['id']) ? (int) $_POST['id'] : 0;
+$accion = $_POST['accion'] ?? '';
 
 if ($idProducto <= 0 || !in_array($accion, ['activar', 'desactivar'], true)) {
     $_SESSION['producto_error'] = 'Acción no válida.';
@@ -23,12 +28,13 @@ try {
     $stmt = $pdo->prepare("
         UPDATE producto
         SET activo = :activo
-        WHERE id_producto = :id_producto
+        WHERE id_producto = :id_producto AND id_negocio = :id_negocio
     ");
 
     $stmt->execute([
         'activo' => $nuevoEstado,
         'id_producto' => $idProducto,
+        'id_negocio' => currentBusinessId(),
     ]);
 
     if ($stmt->rowCount() === 0) {
