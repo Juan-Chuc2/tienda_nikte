@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/session.php';
+require_once __DIR__ . '/../config/database.php';
 
 $currentPath = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 
@@ -10,6 +11,29 @@ $isActive = function (string $segment) use ($currentPath): bool {
 
 $userName = function_exists('currentUserName') ? currentUserName() : 'Usuario';
 $roleName = function_exists('currentRole') ? currentRole() : '';
+
+$negocioActual = currentBusinessName();
+$negociosDisponibles = [];
+
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$pdo = getPDO();
+$stmtNegocios = $pdo->prepare("
+    SELECT n.id_negocio, n.nombre
+    FROM usuario_negocio un
+    INNER JOIN negocio n ON n.id_negocio = un.id_negocio
+    WHERE un.id_usuario = :id_usuario
+    AND n.activo = 1
+    AND n.id_negocio <> :id_negocio
+    ORDER BY n.id_negocio
+");
+$stmtNegocios->execute([
+    'id_usuario' => $_SESSION['usuario_id'],
+    'id_negocio' => currentBusinessId()
+]);
+$negociosDisponibles = $stmtNegocios->fetchAll(PDO::FETCH_ASSOC);
 
 $clientesIndex = __DIR__ . '/../modules/clientes/index.php';
 $clientesAlt = __DIR__ . '/../modules/clientes/clientes.php';
@@ -97,6 +121,29 @@ $menuItems = [
     'disabled' => true,
 ],
 ];
+
+function renderBusinessSelector(string $negocioActual, array $negociosDisponibles): void
+{
+    ?>
+    <div class="border rounded-3 p-3 mb-3 bg-light">
+        <small class="text-muted">Negocio activo</small>
+        <div class="fw-bold text-success mb-2">
+            <i class="bi bi-shop me-1"></i>
+            <?= htmlspecialchars($negocioActual); ?>
+        </div>
+        <?php foreach ($negociosDisponibles as $negocio): ?>
+            <form method="POST" action="<?= BASE_URL; ?>/modules/auth/cambiar_negocio.php">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']); ?>">
+                <input type="hidden" name="id_negocio" value="<?= (int) $negocio['id_negocio']; ?>">
+                <button type="submit" class="btn btn-outline-success btn-sm w-100 mb-1">
+                    <i class="bi bi-arrow-left-right me-1"></i>
+                    Cambiar a <?= htmlspecialchars($negocio['nombre']); ?>
+                </button>
+            </form>
+        <?php endforeach; ?>
+    </div>
+    <?php
+}
 
 function renderSidebarMenu(array $menuItems): void
 {
@@ -267,6 +314,8 @@ function renderSidebarMenu(array $menuItems): void
     </div>
 
     <div class="offcanvas-body d-flex flex-column">
+        <?php renderBusinessSelector($negocioActual, $negociosDisponibles); ?>
+
         <nav>
             <?php renderSidebarMenu($menuItems); ?>
         </nav>
@@ -296,6 +345,8 @@ function renderSidebarMenu(array $menuItems): void
                     <p class="sidebar-brand-subtitle">Panel administrativo</p>
                 </div>
             </div>
+
+            <?php renderBusinessSelector($negocioActual, $negociosDisponibles); ?>
 
             <nav>
                 <?php renderSidebarMenu($menuItems); ?>
