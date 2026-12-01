@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('proveedores', 'ver');
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/header.php';
 
@@ -35,7 +37,7 @@ try {
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h1 class="mb-0">Proveedores</h1>
 
-                        <?php if (currentRole() === 'administradora'): ?>
+                        <?php if (hasPermission('proveedores', 'agregar')): ?>
                             <a href="<?= BASE_URL; ?>/modules/proveedores/form.php" class="btn btn-success">
                                 Nuevo proveedor
                             </a>
@@ -86,7 +88,7 @@ try {
                                             <td><?= htmlspecialchars($proveedor['telefono'] ?? ''); ?></td>
                                             <td><?= htmlspecialchars($proveedor['direccion'] ?? ''); ?></td>
                                             <td>
-                                                <?php if (currentRole() === 'administradora'): ?>
+                                                <?php if (hasPermission('proveedores', 'editar')): ?>
                                                     <a href="<?= BASE_URL; ?>/modules/proveedores/form.php?id=<?= (int) $proveedor['id_proveedor']; ?>" class="btn btn-sm btn-primary">
                                                         Editar
                                                     </a>

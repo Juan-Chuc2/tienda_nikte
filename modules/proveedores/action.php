@@ -1,6 +1,7 @@
 <?php
-$allowed_roles = ['administradora'];
-require_once __DIR__ . '/../../includes/role_check.php';
+require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('proveedores', 'ver');
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/session.php';
@@ -10,7 +11,16 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
+$token = $_POST['csrf_token'] ?? '';
+if (!is_string($token) || empty($_SESSION['csrf_token'])
+    || !hash_equals($_SESSION['csrf_token'], $token)
+    || (string) currentBusinessId() !== ($_POST['id_negocio'] ?? '')) {
+    http_response_code(403);
+    exit('Solicitud no válida o negocio cambiado.');
+}
+
 $idProveedor = isset($_POST['id_proveedor']) ? (int) $_POST['id_proveedor'] : 0;
+requirePermission('proveedores', $idProveedor > 0 ? 'editar' : 'agregar');
 $nombre = trim($_POST['nombre'] ?? '');
 $telefono = trim($_POST['telefono'] ?? '');
 $direccion = trim($_POST['direccion'] ?? '');

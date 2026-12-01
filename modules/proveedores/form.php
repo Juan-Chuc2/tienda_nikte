@@ -1,14 +1,19 @@
 <?php
-$allowed_roles = ['administradora'];
-require_once __DIR__ . '/../../includes/role_check.php';
+require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('proveedores', 'ver');
 require_once __DIR__ . '/../../config/database.php';
-require_once __DIR__ . '/../../includes/header.php';
+
 
 $error = $_SESSION['proveedor_error'] ?? '';
 unset($_SESSION['proveedor_error']);
 
 $idProveedor = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 $modoEdicion = $idProveedor > 0;
+requirePermission('proveedores', $modoEdicion ? 'editar' : 'agregar');
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 
 $proveedor = [
     'id_proveedor' => 0,
@@ -44,6 +49,7 @@ if ($modoEdicion) {
         exit;
     }
 }
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="container-fluid py-4">
@@ -67,6 +73,8 @@ if ($modoEdicion) {
                     <?php endif; ?>
 
                     <form action="<?= BASE_URL; ?>/modules/proveedores/action.php" method="POST">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']); ?>">
+                        <input type="hidden" name="id_negocio" value="<?= currentBusinessId(); ?>">
                         <input type="hidden" name="id_proveedor" value="<?= (int) $proveedor['id_proveedor']; ?>">
 
                         <div class="row">
