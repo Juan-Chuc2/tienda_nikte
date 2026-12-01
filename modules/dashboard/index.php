@@ -24,22 +24,28 @@ $alertasVencimiento = [];
 try {
     $pdo = getPDO();
 
-    $fetchValue = function (string $sql) use ($pdo) {
-        $value = $pdo->query($sql)->fetchColumn();
+    $idNegocio = currentBusinessId();
+
+    $fetchValue = function (string $sql) use ($pdo, $idNegocio) {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute(['id_negocio' => $idNegocio]);
+        $value = $stmt->fetchColumn();
         return $value !== false ? $value : 0;
     };
 
     $stats['productos_activos'] = (int) $fetchValue("
         SELECT COUNT(*)
         FROM producto
-        WHERE activo = 1
+        WHERE activo = 1 AND id_negocio = :id_negocio
     ");
 
     $stats['lotes_vigentes'] = (int) $fetchValue("
         SELECT COUNT(*)
-        FROM lote
-        WHERE fecha_vencimiento >= CURDATE()
-          AND cantidad_actual > 0
+        FROM lote l
+        INNER JOIN producto p ON p.id_producto = l.id_producto
+        WHERE l.fecha_vencimiento >= CURDATE()
+          AND l.cantidad_actual > 0
+          AND p.id_negocio = :id_negocio
     ");
 
     $stats['stock_bajo'] = (int) $fetchValue("
@@ -47,7 +53,7 @@ try {
             SELECT p.id_producto
             FROM producto p
             LEFT JOIN lote l ON l.id_producto = p.id_producto
-            WHERE p.activo = 1
+            WHERE p.activo = 1 AND p.id_negocio = :id_negocio
             GROUP BY p.id_producto, p.stock_minimo
             HAVING COALESCE(SUM(
                 CASE
@@ -61,6 +67,7 @@ try {
     $stats['por_vencer'] = (int) $fetchValue("
         SELECT COUNT(*)
         FROM productos_por_vencer
+        WHERE id_negocio = :id_negocio
     ");
 
     $sqlStock = "
@@ -75,7 +82,7 @@ try {
             ), 0) AS stock_actual
         FROM producto p
         LEFT JOIN lote l ON l.id_producto = p.id_producto
-        WHERE p.activo = 1
+        WHERE p.activo = 1 AND p.id_negocio = :id_negocio
         GROUP BY p.id_producto, p.nombre, p.stock_minimo
         HAVING COALESCE(SUM(
             CASE
@@ -86,7 +93,9 @@ try {
         ORDER BY stock_actual ASC, p.nombre ASC
         LIMIT 5
     ";
-    $alertasStock = $pdo->query($sqlStock)->fetchAll();
+    $stmt = $pdo->prepare($sqlStock);
+    $stmt->execute(['id_negocio' => $idNegocio]);
+    $alertasStock = $stmt->fetchAll();
 
     $sqlVencimiento = "
         SELECT
@@ -96,10 +105,13 @@ try {
             cantidad_actual,
             DATEDIFF(fecha_vencimiento, CURDATE()) AS dias_restantes
         FROM productos_por_vencer
+        WHERE id_negocio = :id_negocio
         ORDER BY fecha_vencimiento ASC
         LIMIT 5
     ";
-    $alertasVencimiento = $pdo->query($sqlVencimiento)->fetchAll();
+    $stmt = $pdo->prepare($sqlVencimiento);
+    $stmt->execute(['id_negocio' => $idNegocio]);
+    $alertasVencimiento = $stmt->fetchAll();
 
 } catch (Throwable $e) {
     $error = 'No se pudo cargar el dashboard.';
@@ -120,6 +132,7 @@ try {
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
                     <h1 class="mb-1">Dashboard</h1>
+                    <div class="text-muted"><?= htmlspecialchars(currentBusinessName()); ?></div>
                 </div>
                 <div class="text-end">
                     <div><strong>Usuario:</strong> <?= htmlspecialchars(currentUserName()); ?></div>

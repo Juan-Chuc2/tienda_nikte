@@ -1,7 +1,8 @@
 <?php
 require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('inventario', 'ver');
 require_once __DIR__ . '/../../config/database.php';
-require_once __DIR__ . '/../../includes/header.php';
 
 $idProducto = isset($_GET['id_producto']) ? (int) $_GET['id_producto'] : 0;
 
@@ -31,12 +32,12 @@ try {
                     ), 0) AS stock_actual
                 FROM producto p
                 LEFT JOIN lote l ON l.id_producto = p.id_producto
-                WHERE p.id_producto = :id_producto
+                WHERE p.id_producto = :id_producto AND p.id_negocio = :id_negocio
                 GROUP BY p.id_producto, p.nombre, p.presentacion, p.stock_minimo
                 LIMIT 1";
 
     $stmtProducto = $pdo->prepare($sqlProducto);
-    $stmtProducto->execute(['id_producto' => $idProducto]);
+    $stmtProducto->execute(['id_producto' => $idProducto, 'id_negocio' => currentBusinessId()]);
     $producto = $stmtProducto->fetch();
 
     if (!$producto) {
@@ -64,6 +65,7 @@ try {
 } catch (Throwable $e) {
     $error = 'No se pudo cargar el detalle de lotes.';
 }
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="container-fluid py-4">
@@ -99,7 +101,7 @@ try {
                                 <strong>Stock actual:</strong> <?= (int) $producto['stock_actual']; ?>
                             </div>
                             <div class="col-12 col-md-4 mb-2">
-                                <?php if (currentRole() === 'administradora'): ?>
+                                <?php if (hasPermission('inventario', 'agregar')): ?>
                                     <a href="<?= BASE_URL; ?>/modules/lotes/form.php?id_producto=<?= (int) $producto['id_producto']; ?>" class="btn btn-success btn-sm">
                                         Agregar lote
                                     </a>
@@ -155,7 +157,7 @@ try {
                                             ?>
                                             <tr>
                                                 <td><?= (int) $lote['id_lote']; ?></td>
-                                                <td><?= htmlspecialchars($lote['codigo_lote']); ?></td>
+                                                <td><?= htmlspecialchars($lote['codigo_lote'] ?? 'Sin código'); ?></td>
                                                 <td><?= htmlspecialchars($lote['fecha_ingreso']); ?></td>
                                                 <td><?= htmlspecialchars($lote['fecha_vencimiento']); ?></td>
                                                 <td>Q<?= number_format((float) $lote['costo_unitario'], 2); ?></td>

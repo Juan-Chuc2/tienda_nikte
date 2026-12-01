@@ -1,7 +1,12 @@
 <?php
-$allowed_roles = ['administradora'];
-require_once __DIR__ . '/../../includes/role_check.php';
+require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('inventario', 'ver');
+requirePermission('inventario', 'agregar');
 require_once __DIR__ . '/../../config/database.php';
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 require_once __DIR__ . '/../../includes/header.php';
 
 $error = $_SESSION['lote_error'] ?? '';
@@ -15,10 +20,11 @@ try {
 
     $sql = "SELECT id_producto, nombre
         FROM producto
-        WHERE activo = 1
+        WHERE activo = 1 AND id_negocio = :id_negocio
         ORDER BY nombre ASC";
 
-    $stmt = $pdo->query($sql);
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute(['id_negocio' => currentBusinessId()]);
     $productos = $stmt->fetchAll();
 } catch (Throwable $e) {
     $error = 'No se pudieron cargar los productos.';
@@ -50,6 +56,8 @@ try {
                     <?php endif; ?>
 
                     <form action="<?= BASE_URL; ?>/modules/lotes/action.php" method="POST">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']); ?>">
+                        <input type="hidden" name="id_negocio" value="<?= currentBusinessId(); ?>">
                         <div class="row">
                             <div class="col-12 col-md-6 mb-3">
                                 <label for="id_producto" class="form-label">Producto *</label>
@@ -66,8 +74,8 @@ try {
                             </div>
 
                             <div class="col-12 col-md-6 mb-3">
-                                <label for="codigo_lote" class="form-label">Código de lote *</label>
-                                <input type="text" id="codigo_lote" name="codigo_lote" class="form-control" required>
+                                <label for="codigo_lote" class="form-label">Código de lote (opcional)</label>
+                                <input type="text" id="codigo_lote" name="codigo_lote" class="form-control" maxlength="50">
                             </div>
 
                             <div class="col-12 col-md-4 mb-3">
