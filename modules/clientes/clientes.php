@@ -3,6 +3,25 @@ require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../includes/auth_check.php';
 require_once __DIR__ . '/../../config/database.php';
 
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('clientes', 'ver');
+
+$puedeAgregar = hasPermission('clientes', 'agregar');
+$puedeEditar = hasPermission('clientes', 'editar');
+$puedeEliminar = hasPermission('clientes', 'eliminar');
+$idNegocio = currentBusinessId();
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $token = $_POST['csrf_token'] ?? '';
+    if (!is_string($token) || !hash_equals($_SESSION['csrf_token'], $token)
+        || (string) $idNegocio !== ($_POST['id_negocio'] ?? '')) {
+        http_response_code(403);
+        exit('Solicitud no válida o negocio cambiado.');
+    }
+}
+
 $success = $_SESSION['cliente_success'] ?? '';
 $error = $_SESSION['cliente_error'] ?? '';
 
@@ -15,6 +34,7 @@ try {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar'])) {
 
         $idCliente = (int) ($_POST['id_cliente'] ?? 0);
+        requirePermission('clientes', $idCliente > 0 ? 'editar' : 'agregar');
 
         $nombre = trim($_POST['nombre'] ?? '');
         $nit = trim($_POST['nit'] ?? '');
@@ -75,9 +95,10 @@ try {
     }
 
     // ELIMINAR
-    if (isset($_GET['eliminar'])) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['eliminar'])) {
+        requirePermission('clientes', 'eliminar');
 
-        $idCliente = (int) $_GET['eliminar'];
+        $idCliente = (int) $_POST['eliminar'];
 
         $stmt = $pdo->prepare("
             SELECT COUNT(*)
@@ -116,7 +137,7 @@ try {
     }
 
     // LISTADO
-    $stmt = $pdo->query("
+    $stmt = $pdo->prepare("
         SELECT
             c.id_cliente,
             c.nombre,
@@ -126,7 +147,7 @@ try {
             COUNT(v.id_venta) AS ventas_realizadas
         FROM cliente c
         LEFT JOIN venta v
-            ON v.id_cliente = c.id_cliente
+            ON v.id_cliente = c.id_cliente AND v.id_negocio = :id_negocio
         GROUP BY
             c.id_cliente,
             c.nombre,
@@ -136,6 +157,7 @@ try {
         ORDER BY c.id_cliente DESC
     ");
 
+    $stmt->execute(['id_negocio' => $idNegocio]);
     $clientes = $stmt->fetchAll();
 
 } catch (Throwable $e) {
@@ -180,6 +202,7 @@ require_once __DIR__ . '/../../includes/header.php';
             <?php endif; ?>
 
             <!-- FORMULARIO -->
+            <?php if ($puedeAgregar || $puedeEditar): ?>
             <div class="card shadow-sm border-0 mb-4">
 
                 <div class="card-body">
@@ -187,7 +210,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <h4
                         class="mb-4 text-dark border-bottom pb-2"
                         id="formTitle">
-                        Nuevo Cliente
+                        <?= $puedeAgregar ? 'Nuevo Cliente' : 'Seleccione un cliente para editar' ?>
                     </h4>
 
                     <form
@@ -198,6 +221,8 @@ require_once __DIR__ . '/../../includes/header.php';
                             type="hidden"
                             name="id_cliente"
                             id="id_cliente">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES) ?>">
+                        <input type="hidden" name="id_negocio" value="<?= $idNegocio ?>">
 
                         <div class="row g-3">
 
@@ -262,7 +287,7 @@ require_once __DIR__ . '/../../includes/header.php';
                             <button
                                 type="submit"
                                 name="guardar"
-                                id="btnGuardar"
+                                id="btnGuardar" <?= $puedeAgregar ? '' : 'disabled' ?>
                                 class="btn btn-success">
 
                                 Guardar Cliente
@@ -284,6 +309,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
             </div>
 
+            <?php endif; ?>
             <!-- TABLA -->
             <div class="card shadow-sm border-0">
 
@@ -354,6 +380,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                             <td>
 
                                                 <!-- EDITAR -->
+                                                <?php if ($puedeEditar): ?>
                                                 <button
                                                     type="button"
                                                     class="btn btn-warning btn-sm btn-editar-cliente"
@@ -371,16 +398,16 @@ require_once __DIR__ . '/../../includes/header.php';
                                                     Editar
                                                 </button>
 
+                                                <?php endif; ?>
                                                 <!-- ELIMINAR -->
+                                                <?php if ($puedeEliminar): ?>
                                                 <?php if ((int)$cliente['ventas_realizadas'] === 0): ?>
 
-                                                    <a
-                                                        href="<?= BASE_URL; ?>/modules/clientes/clientes.php?eliminar=<?= $cliente['id_cliente'] ?>"
-                                                        class="btn btn-danger btn-sm"
-                                                        onclick="return confirm('¿Eliminar cliente?')">
-
-                                                        Eliminar
-                                                    </a>
+                                                    <form method="POST" class="d-inline" action="<?= BASE_URL; ?>/modules/clientes/clientes.php" onsubmit="return confirm('¿Eliminar cliente de ambos negocios?')">
+                                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES) ?>">
+                        <input type="hidden" name="id_negocio" value="<?= $idNegocio ?>">
+                                                        <button type="submit" name="eliminar" value="<?= (int) $cliente['id_cliente'] ?>" class="btn btn-danger btn-sm">Eliminar</button>
+                                                    </form>
 
                                                 <?php else: ?>
 
@@ -391,6 +418,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                                         Con ventas
                                                     </button>
 
+                                                <?php endif; ?>
                                                 <?php endif; ?>
 
                                             </td>
@@ -443,6 +471,7 @@ document.querySelectorAll('.btn-editar-cliente').forEach(button => {
 
         document.getElementById('btnGuardar').innerText =
             'Actualizar Cliente';
+        document.getElementById('btnGuardar').disabled = false;
 
         document.getElementById('btnCancelarEdicion')
             .classList.remove('d-none');
@@ -455,7 +484,7 @@ document.querySelectorAll('.btn-editar-cliente').forEach(button => {
 });
 
 document.getElementById('btnCancelarEdicion')
-.addEventListener('click', function () {
+?.addEventListener('click', function () {
 
     document.getElementById('id_cliente').value = '';
     document.getElementById('nombre').value = '';
@@ -464,7 +493,8 @@ document.getElementById('btnCancelarEdicion')
     document.getElementById('direccion').value = '';
 
     document.getElementById('formTitle').innerText =
-        'Nuevo Cliente';
+        <?= json_encode($puedeAgregar ? 'Nuevo Cliente' : 'Seleccione un cliente para editar') ?>;
+    document.getElementById('btnGuardar').disabled = <?= $puedeAgregar ? 'false' : 'true' ?>;
 
     document.getElementById('btnGuardar').innerText =
         'Guardar Cliente';
