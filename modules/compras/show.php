@@ -1,5 +1,8 @@
 <?php
 require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('compras', 'ver');
+$idNegocio = currentBusinessId();
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/header.php';
 
@@ -23,12 +26,13 @@ if ($idCompra > 0) {
             FROM compra c
             INNER JOIN proveedor p ON p.id_proveedor = c.id_proveedor
             INNER JOIN usuario u ON u.id_usuario = c.id_usuario
-            WHERE c.id_compra = :id_compra
+            WHERE c.id_compra = :id_compra AND c.id_negocio = :id_negocio
             LIMIT 1
         ");
 
         $stmt->execute([
-            'id_compra' => $idCompra
+            'id_compra' => $idCompra,
+                'id_negocio' => $idNegocio
         ]);
 
         $compra = $stmt->fetch();
@@ -47,12 +51,13 @@ if ($idCompra > 0) {
                 FROM detallecompra dc
                 INNER JOIN producto pr ON pr.id_producto = dc.id_producto
                 INNER JOIN lote l ON l.id_lote = dc.id_lote
-                WHERE dc.id_compra = :id_compra
+                WHERE dc.id_compra = :id_compra AND dc.id_negocio = :id_negocio
                 ORDER BY dc.id_detalle_compra ASC
             ");
 
             $stmtDetalles->execute([
-                'id_compra' => $idCompra
+                'id_compra' => $idCompra,
+                'id_negocio' => $idNegocio
             ]);
 
             $detalles = $stmtDetalles->fetchAll();
@@ -171,7 +176,7 @@ if (!$compra && empty($error)) {
                                                 </td>
 
                                                 <td>
-                                                    <?= htmlspecialchars($detalle['codigo_lote']); ?>
+                                                    <?= htmlspecialchars($detalle['codigo_lote'] ?? 'Sin código'); ?>
                                                 </td>
 
                                                 <td>

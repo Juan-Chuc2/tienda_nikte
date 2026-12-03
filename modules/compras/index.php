@@ -1,5 +1,8 @@
 <?php
 require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('compras', 'ver');
+$idNegocio = currentBusinessId();
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/header.php';
 
@@ -23,9 +26,11 @@ try {
             FROM compra c
             INNER JOIN proveedor p ON p.id_proveedor = c.id_proveedor
             INNER JOIN usuario u ON u.id_usuario = c.id_usuario
+            WHERE c.id_negocio = :id_negocio
             ORDER BY c.fecha_compra DESC, c.id_compra DESC";
 
-    $stmt = $pdo->query($sql);
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute(['id_negocio' => $idNegocio]);
     $compras = $stmt->fetchAll();
 } catch (Throwable $e) {
     $error = 'No se pudieron cargar las compras.';
@@ -42,7 +47,7 @@ try {
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h1 class="mb-0">Compras</h1>
 
-                        <?php if (currentRole() === 'administradora'): ?>
+                        <?php if (hasPermission('compras', 'registrar')): ?>
                             <a href="<?= BASE_URL; ?>/modules/compras/form.php" class="btn btn-success">
                                 Nueva compra
                             </a>

@@ -1,14 +1,22 @@
 <?php
-$allowed_roles = ['administradora'];
-require_once __DIR__ . '/../../includes/role_check.php';
+require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('compras', 'ver');
+requirePermission('compras', 'registrar');
+$idNegocio = currentBusinessId();
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/header.php';
+
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
 
 $error = $_SESSION['compra_error'] ?? '';
 unset($_SESSION['compra_error']);
 
 $old = $_SESSION['compra_old'] ?? [];
 unset($_SESSION['compra_old']);
+if (($old['id_negocio'] ?? 0) !== $idNegocio) { $old = []; }
 
 $proveedores = [];
 $productos = [];
@@ -20,7 +28,7 @@ try {
     $stmt = $pdo->query("SELECT id_proveedor, nombre FROM proveedor ORDER BY nombre ASC");
     $proveedores = $stmt->fetchAll();
 
-    $stmt = $pdo->query("
+    $stmt = $pdo->prepare("
         SELECT
             id_producto,
             nombre,
@@ -28,9 +36,10 @@ try {
             precio_venta,
             margen_ganancia
         FROM producto
-        WHERE activo = 1
+        WHERE activo = 1 AND id_negocio = :id_negocio
         ORDER BY nombre ASC
     ");
+    $stmt->execute(['id_negocio' => $idNegocio]);
     $productos = $stmt->fetchAll();
 
     foreach ($productos as $producto) {
@@ -77,6 +86,8 @@ $items = $old['items'] ?? [
                     <?php endif; ?>
 
                     <form action="<?= BASE_URL; ?>/modules/compras/action.php" method="POST" id="compraForm">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']); ?>">
+                        <input type="hidden" name="id_negocio" value="<?= $idNegocio; ?>">
                         <div class="row mb-3">
                             <div class="col-12 col-md-6">
                                 <label for="fecha_compra" class="form-label">Fecha de compra *</label>
@@ -158,13 +169,12 @@ $items = $old['items'] ?? [
                                         </div>
 
                                         <div class="col-12 col-md-6 mb-3">
-                                            <label class="form-label">Código de lote *</label>
+                                            <label class="form-label">Código de lote (opcional)</label>
                                             <input
                                                 type="text"
                                                 name="items[<?= $index; ?>][codigo_lote]"
                                                 class="form-control"
-                                                value="<?= htmlspecialchars($item['codigo_lote'] ?? ''); ?>"
-                                                required>
+                                                value="<?= htmlspecialchars($item['codigo_lote'] ?? ''); ?>" maxlength="50">
                                         </div>
 
                                         <div class="col-12 col-md-4 mb-3">
@@ -259,8 +269,8 @@ $items = $old['items'] ?? [
                                 </div>
 
                                 <div class="col-12 col-md-6 mb-3">
-                                    <label class="form-label">Código de lote *</label>
-                                    <input type="text" name="items[__INDEX__][codigo_lote]" class="form-control" required>
+                                    <label class="form-label">Código de lote (opcional)</label>
+                                    <input type="text" name="items[__INDEX__][codigo_lote]" class="form-control" maxlength="50">
                                 </div>
 
                                 <div class="col-12 col-md-4 mb-3">

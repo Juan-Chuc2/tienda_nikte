@@ -1,6 +1,9 @@
 <?php
-$allowed_roles = ['administradora'];
-require_once __DIR__ . '/../../includes/role_check.php';
+require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('compras', 'ver');
+requirePermission('compras', 'registrar');
+$idNegocio = currentBusinessId();
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/session.php';
@@ -10,18 +13,31 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
+if (!is_string($_POST['csrf_token'] ?? null) || empty($_SESSION['csrf_token']) ||
+    !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']) ||
+    filter_var($_POST['id_negocio'] ?? null, FILTER_VALIDATE_INT) !== $idNegocio) {
+    http_response_code(403);
+    exit('Solicitud no válida o negocio cambiado.');
+}
+
+function fechaCompraValida(string $fecha): bool {
+    $d = DateTimeImmutable::createFromFormat('!Y-m-d', $fecha);
+    return $d !== false && $d->format('Y-m-d') === $fecha;
+}
+
 $fechaCompra = trim($_POST['fecha_compra'] ?? '');
 $idProveedor = isset($_POST['id_proveedor']) ? (int) $_POST['id_proveedor'] : 0;
 $idUsuario = (int) ($_SESSION['usuario_id'] ?? 0);
 $items = $_POST['items'] ?? [];
 
 $_SESSION['compra_old'] = [
+    'id_negocio' => $idNegocio,
     'fecha_compra' => $fechaCompra,
     'id_proveedor' => $idProveedor,
     'items' => $items,
 ];
 
-if ($fechaCompra === '' || $idProveedor <= 0 || $idUsuario <= 0) {
+if (!fechaCompraValida($fechaCompra) || $idProveedor <= 0 || $idUsuario <= 0) {
     $_SESSION['compra_error'] = 'Debes completar la información principal de la compra.';
     header('Location: ' . BASE_URL . '/modules/compras/form.php');
     exit;
@@ -55,7 +71,7 @@ foreach ($items as $item) {
 
     if (
         $idProducto <= 0 ||
-        $codigoLote === '' ||
+        strlen($codigoLote) > 50 ||
         $fechaVencimiento === '' ||
         $costoUnitario === '' ||
         $cantidad === ''
@@ -65,19 +81,19 @@ foreach ($items as $item) {
         exit;
     }
 
-    if (!is_numeric($costoUnitario) || (float) $costoUnitario < 0) {
+    if (!preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D', $costoUnitario)) {
         $_SESSION['compra_error'] = 'Uno de los costos unitarios no es válido.';
         header('Location: ' . BASE_URL . '/modules/compras/form.php');
         exit;
     }
 
-    if (!is_numeric($cantidad) || (int) $cantidad <= 0) {
+    if (filter_var($cantidad, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]) === false) {
         $_SESSION['compra_error'] = 'Una de las cantidades no es válida.';
         header('Location: ' . BASE_URL . '/modules/compras/form.php');
         exit;
     }
 
-    if ($fechaVencimiento < $fechaCompra) {
+    if (!fechaCompraValida($fechaVencimiento) || $fechaVencimiento < $fechaCompra) {
         $_SESSION['compra_error'] = 'Una fecha de vencimiento no puede ser anterior a la fecha de compra.';
         header('Location: ' . BASE_URL . '/modules/compras/form.php');
         exit;
@@ -85,7 +101,7 @@ foreach ($items as $item) {
 
     $itemsLimpios[] = [
         'id_producto' => $idProducto,
-        'codigo_lote' => $codigoLote,
+        'codigo_lote' => $codigoLote === '' ? null : $codigoLote,
         'fecha_vencimiento' => $fechaVencimiento,
         'costo_unitario' => (float) $costoUnitario,
         'cantidad' => (int) $cantidad,
@@ -118,12 +134,12 @@ try {
                     fecha_compra,
                     id_proveedor,
                     id_usuario,
-                    total_compra
+                    total_compra, id_negocio
                  ) VALUES (
                     :fecha_compra,
                     :id_proveedor,
                     :id_usuario,
-                    :total_compra
+                    :total_compra, id_negocio
                  )";
 
     $stmt = $pdo->prepare($sqlCompra);
@@ -132,6 +148,7 @@ try {
         'id_proveedor' => $idProveedor,
         'id_usuario' => $idUsuario,
         'total_compra' => $totalCompra,
+        'id_negocio' => $idNegocio,
     ]);
 
     $idCompra = (int) $pdo->lastInsertId();
@@ -141,10 +158,10 @@ try {
             SELECT id_producto
             FROM producto
             WHERE id_producto = :id_producto
-              AND activo = 1
+              AND activo = 1 AND id_negocio = :id_negocio
             LIMIT 1
         ");
-        $stmt->execute(['id_producto' => $item['id_producto']]);
+        $stmt->execute(['id_producto' => $item['id_producto'], 'id_negocio' => $idNegocio]);
 
         if (!$stmt->fetch()) {
             throw new Exception('Uno de los productos no es válido o está inactivo.');
@@ -184,14 +201,14 @@ try {
                         id_lote,
                         cantidad,
                         costo_unitario,
-                        subtotal
+                        subtotal, id_negocio
                       ) VALUES (
                         :id_compra,
                         :id_producto,
                         :id_lote,
                         :cantidad,
                         :costo_unitario,
-                        :subtotal
+                        :subtotal, id_negocio
                       )";
 
         $stmt = $pdo->prepare($sqlDetalle);
@@ -202,6 +219,7 @@ try {
             'cantidad' => $item['cantidad'],
             'costo_unitario' => $item['costo_unitario'],
             'subtotal' => $item['subtotal'],
+            'id_negocio' => $idNegocio,
         ]);
     }
 
@@ -217,6 +235,7 @@ try {
         $pdo->rollBack();
     }
 
+    error_log('Error compra: ' . $e->getMessage());
     if ((string) $e->getCode() === '23000') {
         $_SESSION['compra_error'] = 'Uno de los códigos de lote ya existe. Debes ingresar códigos diferentes.';
     } else {
