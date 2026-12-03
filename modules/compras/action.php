@@ -139,7 +139,7 @@ try {
                     :fecha_compra,
                     :id_proveedor,
                     :id_usuario,
-                    :total_compra, id_negocio
+                    :total_compra, :id_negocio
                  )";
 
     $stmt = $pdo->prepare($sqlCompra);
@@ -208,7 +208,7 @@ try {
                         :id_lote,
                         :cantidad,
                         :costo_unitario,
-                        :subtotal, id_negocio
+                        :subtotal, :id_negocio
                       )";
 
         $stmt = $pdo->prepare($sqlDetalle);
