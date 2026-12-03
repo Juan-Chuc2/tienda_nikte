@@ -1,7 +1,12 @@
 <?php
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('ventas', 'ver');
+$idNegocio = currentBusinessId();
+requirePermission('ventas', 'registrar');
 require_once __DIR__ . '/../../config/database.php';
+if (empty($_SESSION['csrf_token'])) { $_SESSION['csrf_token'] = bin2hex(random_bytes(32)); }
 require_once __DIR__ . '/../../includes/header.php';
 
 $error = $_SESSION['venta_error'] ?? '';
@@ -36,7 +41,7 @@ try {
             ), 0) AS stock_total
         FROM producto p
         LEFT JOIN lote l ON l.id_producto = p.id_producto
-        WHERE p.activo = 1
+        WHERE p.activo = 1 AND p.id_negocio = :id_negocio
         GROUP BY p.id_producto, p.nombre, p.presentacion, p.precio_venta, p.requiere_receta
         HAVING COALESCE(SUM(
             CASE
@@ -47,7 +52,9 @@ try {
         ORDER BY p.nombre ASC
     ";
 
-    $productos = $pdo->query($sql)->fetchAll();
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute(['id_negocio' => $idNegocio]);
+    $productos = $stmt->fetchAll();
 
     foreach ($productos as $producto) {
         $idProducto = (int) $producto['id_producto'];
@@ -152,6 +159,8 @@ try {
             <?php endif; ?>
 
             <form method="POST" action="<?= BASE_URL ?>/modules/ventas/action.php" id="form-venta">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']); ?>">
+                <input type="hidden" name="id_negocio" value="<?= $idNegocio; ?>">
 
                 <!-- 1. RESUMEN / DATOS DE VENTA -->
                 <div class="card venta-card mb-3">
@@ -284,6 +293,7 @@ try {
                 </div>
 
                 <!-- 4. DESCUENTO AUTORIZADO -->
+                <?php if (hasPermission('ventas', 'aplicar_descuento')): ?>
                 <div class="card venta-card mb-3">
                     <div class="card-body">
                         <div class="venta-section-title">Descuento autorizado</div>
@@ -330,6 +340,7 @@ try {
                     </div>
                 </div>
 
+                <?php endif; ?>
                 <!-- 5. TOTAL Y CIERRE -->
                 <div class="venta-footer-box p-3">
                     <div class="row align-items-center g-3">

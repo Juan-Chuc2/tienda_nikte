@@ -3,10 +3,19 @@ require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/session.php';
 require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('ventas', 'ver');
+$idNegocio = currentBusinessId();
+requirePermission('ventas', 'registrar');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: ' . BASE_URL . '/modules/ventas/index.php');
     exit;
+}
+
+if (!is_string($_POST['csrf_token'] ?? null) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']) || (string) ($_POST['id_negocio'] ?? '') !== (string) $idNegocio) {
+    http_response_code(403);
+    exit('Solicitud no válida o negocio cambiado.');
 }
 
 $nombreCliente = trim($_POST['nombre_cliente'] ?? '');
@@ -61,6 +70,7 @@ if ($descuentoPorcentaje > $maxDescuento) {
 }
 
 if ($descuentoPorcentaje > 0) {
+    requirePermission('ventas', 'aplicar_descuento');
     $claveCorrecta = defined('CLAVE_DESCUENTO') ? CLAVE_DESCUENTO : 'NIKTE2026';
 
     if ($claveDescuento !== $claveCorrecta) {
@@ -136,14 +146,15 @@ try {
                 SET
                     nombre = :nombre,
                     nit = CASE
-                        WHEN :nit IS NOT NULL THEN :nit
+                        WHEN :nit_presente IS NOT NULL THEN :nit
                         ELSE nit
                     END
                 WHERE id_cliente = :id_cliente
             ");
 
-            $stmtActualizarCliente->execute([
+            if (hasPermission('clientes', 'editar')) $stmtActualizarCliente->execute([
                 'nombre' => $nombreCliente,
+                'nit_presente' => $nitCliente,
                 'nit' => $nitCliente,
                 'id_cliente' => $idCliente,
             ]);
@@ -164,14 +175,15 @@ try {
     $detallesFinales = [];
     $subtotalVenta = 0;
 
+    ksort($productosAgrupados);
     foreach ($productosAgrupados as $idProducto => $cantidadSolicitada) {
         $stmtProducto = $pdo->prepare("
             SELECT id_producto, nombre, precio_venta, activo
             FROM producto
-            WHERE id_producto = :id_producto
-            LIMIT 1
+            WHERE id_producto = :id_producto AND id_negocio = :id_negocio
+            LIMIT 1 FOR UPDATE
         ");
-        $stmtProducto->execute(['id_producto' => $idProducto]);
+        $stmtProducto->execute(['id_producto' => $idProducto, 'id_negocio' => $idNegocio]);
         $producto = $stmtProducto->fetch();
 
         if (!$producto || (int) $producto['activo'] !== 1) {
@@ -201,6 +213,7 @@ try {
               AND cantidad_actual > 0
               AND fecha_vencimiento >= CURDATE()
             ORDER BY fecha_vencimiento ASC, id_lote ASC
+            FOR UPDATE
         ");
         $stmtLotes->execute(['id_producto' => $idProducto]);
         $lotes = $stmtLotes->fetchAll();
@@ -264,7 +277,7 @@ try {
             descuento_porcentaje,
             descuento_monto,
             motivo_descuento,
-            total_venta
+            total_venta, id_negocio
         ) VALUES (
             NOW(),
             :id_usuario,
@@ -274,7 +287,7 @@ try {
             :descuento_porcentaje,
             :descuento_monto,
             :motivo_descuento,
-            :total_venta
+            :total_venta, :id_negocio
         )
     ");
 
@@ -287,6 +300,7 @@ try {
         'descuento_monto' => $descuentoMonto,
         'motivo_descuento' => $motivoDescuento,
         'total_venta' => $totalVenta,
+        'id_negocio' => $idNegocio,
     ]);
 
     $idVenta = (int) $pdo->lastInsertId();
@@ -302,7 +316,7 @@ try {
                 costo_unitario,
                 ganancia_unitaria,
                 ganancia_total,
-                subtotal
+                subtotal, id_negocio
             ) VALUES (
                 :id_venta,
                 :id_producto,
@@ -312,7 +326,7 @@ try {
                 :costo_unitario,
                 :ganancia_unitaria,
                 :ganancia_total,
-                :subtotal
+                :subtotal, :id_negocio
             )
         ");
 
@@ -326,18 +340,22 @@ try {
             'ganancia_unitaria' => $detalle['ganancia_unitaria'],
             'ganancia_total' => $detalle['ganancia_total'],
             'subtotal' => $detalle['subtotal'],
+            'id_negocio' => $idNegocio,
         ]);
 
         $stmtStockUpdate = $pdo->prepare("
             UPDATE lote
             SET cantidad_actual = cantidad_actual - :cantidad
-            WHERE id_lote = :id_lote
+            WHERE id_lote = :id_lote AND id_producto = :id_producto AND cantidad_actual >= :cantidad_minima AND fecha_vencimiento >= CURDATE()
         ");
 
         $stmtStockUpdate->execute([
             'cantidad' => $detalle['cantidad'],
             'id_lote' => $detalle['id_lote'],
+            'id_producto' => $detalle['id_producto'],
+            'cantidad_minima' => $detalle['cantidad'],
         ]);
+        if ($stmtStockUpdate->rowCount() !== 1) { throw new Exception('Existencias cambiaron; intenta nuevamente.'); }
     }
 
     $pdo->commit();
@@ -352,7 +370,8 @@ try {
         $pdo->rollBack();
     }
 
-    $_SESSION['venta_error'] = 'Error: ' . $e->getMessage();
+    error_log('Error de venta: ' . $e->getMessage());
+    $_SESSION['venta_error'] = $e instanceof PDOException ? 'No se pudo registrar la venta.' : $e->getMessage();
     header('Location: ' . BASE_URL . '/modules/ventas/form.php');
     exit;
 }

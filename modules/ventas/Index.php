@@ -1,5 +1,8 @@
 <?php
 require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('ventas', 'ver');
+$idNegocio = currentBusinessId();
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/header.php';
 
@@ -30,18 +33,18 @@ try {
         FROM venta v
         LEFT JOIN cliente c ON c.id_cliente = v.id_cliente
         LEFT JOIN usuario u ON u.id_usuario = v.id_usuario
-        WHERE 1 = 1
+        WHERE v.id_negocio = :id_negocio
     ";
 
-    $params = [];
+    $params = ['id_negocio' => $idNegocio];
 
     if ($busqueda !== '') {
         $sql .= " AND (
                     c.nombre LIKE :busqueda
-                    OR u.nombre LIKE :busqueda
-                    OR v.id_venta LIKE :busqueda
+                    OR u.nombre LIKE :busqueda_usuario
+                    OR v.id_venta LIKE :busqueda_id
                   )";
-        $params['busqueda'] = '%' . $busqueda . '%';
+        $params['busqueda'] = $params['busqueda_usuario'] = $params['busqueda_id'] = '%' . $busqueda . '%';
     }
 
     if ($fechaDesde !== '') {
@@ -89,9 +92,11 @@ try {
                     </p>
                 </div>
 
+                <?php if (hasPermission('ventas', 'registrar')): ?>
                 <a href="<?= BASE_URL; ?>/modules/ventas/form.php" class="btn btn-success">
                     Nueva venta
                 </a>
+                <?php endif; ?>
             </div>
 
             <?php if (!empty($success)): ?>

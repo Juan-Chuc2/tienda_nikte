@@ -1,8 +1,11 @@
 <?php
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../includes/auth_check.php';
+require_once __DIR__ . '/../../includes/permission_check.php';
+requirePermission('ventas', 'ver');
+$idNegocio = currentBusinessId();
 require_once __DIR__ . '/../../config/database.php';
-require_once __DIR__ . '/../../includes/header.php';
+
 
 $idVenta = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 
@@ -32,11 +35,11 @@ if ($idVenta > 0) {
             FROM venta v
             LEFT JOIN cliente c ON c.id_cliente = v.id_cliente
             LEFT JOIN usuario u ON u.id_usuario = v.id_usuario
-            WHERE v.id_venta = :id
+            WHERE v.id_venta = :id AND v.id_negocio = :id_negocio
             LIMIT 1
         ");
 
-        $stmt->execute(['id' => $idVenta]);
+        $stmt->execute(['id' => $idVenta, 'id_negocio' => $idNegocio]);
         $venta = $stmt->fetch();
 
         if ($venta) {
@@ -51,11 +54,11 @@ if ($idVenta > 0) {
                 FROM detalleventa dv
                 INNER JOIN producto p ON p.id_producto = dv.id_producto
                 LEFT JOIN lote l ON l.id_lote = dv.id_lote
-                WHERE dv.id_venta = :id
+                WHERE dv.id_venta = :id AND dv.id_negocio = :id_negocio
                 ORDER BY dv.id_detalle_venta ASC
             ");
 
-            $stmtDet->execute(['id' => $idVenta]);
+            $stmtDet->execute(['id' => $idVenta, 'id_negocio' => $idNegocio]);
             $detalles = $stmtDet->fetchAll();
         }
 
@@ -65,10 +68,11 @@ if ($idVenta > 0) {
 }
 
 if (!$venta) {
-    header('Location: ' . BASE_URL . '/modules/ventas/index.php');
-    exit;
+    http_response_code(404);
+    exit('Venta no encontrada.');
 }
 
+require_once __DIR__ . '/../../includes/header.php';
 $numeroComprobante = str_pad((string) $venta['id_venta'], 6, '0', STR_PAD_LEFT);
 
 $subtotalVenta = (float) ($venta['subtotal_venta'] ?? 0);
